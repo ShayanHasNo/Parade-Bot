@@ -2,13 +2,11 @@ package frc.robot.subsystems.shooter;
 
 import static frc.robot.subsystems.shooter.ShooterConstants.*;
 
+import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
-import com.revrobotics.spark.SparkBase.PersistMode;
-import com.revrobotics.spark.SparkBase.ResetMode;
-import com.revrobotics.spark.SparkLimitSwitch;
+import com.revrobotics.ResetMode;
 import com.revrobotics.spark.SparkLowLevel.MotorType;
 import com.revrobotics.spark.SparkMax;
-import com.revrobotics.spark.config.EncoderConfig;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
@@ -26,10 +24,9 @@ public class ShooterIOSparkMax implements ShooterIO {
                 .voltageCompensation(12)
                 .smartCurrentLimit(30);
 
-        EncoderConfig enc = new EncoderConfig();
-        enc.positionConversionFactor(ENCODER_POSITION_CONVERSION);
-        enc.velocityConversionFactor(ENCODER_VELOCITY_CONVERSION);
-        config.apply(enc);
+        config.encoder
+                .positionConversionFactor(ENCODER_POSITION_CONVERSION)
+                .velocityConversionFactor(ENCODER_VELOCITY_CONVERSION);
 
         motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
 
@@ -45,14 +42,17 @@ public class ShooterIOSparkMax implements ShooterIO {
         inputs.velocity = encoder.getVelocity();
     }
 
+    @Override
     public void setPercent(double percent) {
         motor.set(percent);
     }
 
+    @Override
     public void setVoltage(double volts) {
         motor.setVoltage(volts);
     }
 
+    @Override
     public void stop() {
         motor.set(0);
     }

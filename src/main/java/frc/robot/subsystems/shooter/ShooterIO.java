@@ -1,6 +1,5 @@
 package frc.robot.subsystems.shooter;
 
-import org.ejml.dense.row.factory.DecompositionFactory_CDRM;
 import org.littletonrobotics.junction.AutoLog;
 
 public interface ShooterIO {

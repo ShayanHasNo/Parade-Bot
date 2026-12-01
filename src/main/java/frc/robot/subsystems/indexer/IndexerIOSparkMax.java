@@ -2,16 +2,12 @@ package frc.robot.subsystems.indexer;
 
 import static frc.robot.subsystems.indexer.IndexerConstants.*;
 
-import com.revrobotics.RelativeEncoder;
-import com.revrobotics.spark.SparkBase.PersistMode;
-import com.revrobotics.spark.SparkBase.ResetMode;
-import com.revrobotics.spark.SparkLimitSwitch;
+import com.revrobotics.PersistMode;
+import com.revrobotics.ResetMode;
 import com.revrobotics.spark.SparkLowLevel.MotorType;
 import com.revrobotics.spark.SparkMax;
-import com.revrobotics.spark.config.EncoderConfig;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
-import edu.wpi.first.wpilibj.AnalogTrigger;
 import edu.wpi.first.wpilibj.DigitalInput;
 
 public class IndexerIOSparkMax implements IndexerIO {
@@ -38,8 +34,7 @@ public class IndexerIOSparkMax implements IndexerIO {
         inputs.percentOutput = motor.get();
         inputs.volts = motor.getBusVoltage() * motor.getAppliedOutput();
         inputs.amps = motor.getOutputCurrent();
-        inputs.ballAtSwitch = isSwitchPressed()
-        ;
+        inputs.ballAtSwitch = isSwitchPressed();
     }
 
     @Override
@@ -47,6 +42,7 @@ public class IndexerIOSparkMax implements IndexerIO {
         motor.set(percent);
     }
 
+    @Override
     public void setVoltage(double volts) {
         motor.setVoltage(volts);
     }
@@ -55,6 +51,7 @@ public class IndexerIOSparkMax implements IndexerIO {
         motor.set(0);
     }
 
+    @Override
     public boolean isSwitchPressed() {
         return limitSwitch.get();
     }
