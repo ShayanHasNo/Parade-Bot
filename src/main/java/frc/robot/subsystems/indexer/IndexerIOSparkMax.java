@@ -13,7 +13,6 @@ import edu.wpi.first.wpilibj.DigitalInput;
 public class IndexerIOSparkMax implements IndexerIO {
 
     private final SparkMax motor;
-    private final DigitalInput limitSwitch;
 
     public IndexerIOSparkMax() {
         motor = new SparkMax(INDEXER_MOTOR_ID, MotorType.kBrushed);
@@ -26,7 +25,6 @@ public class IndexerIOSparkMax implements IndexerIO {
 
         motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
 
-        limitSwitch = new DigitalInput(0);
     }
 
     @Override
@@ -34,26 +32,15 @@ public class IndexerIOSparkMax implements IndexerIO {
         inputs.percentOutput = motor.get();
         inputs.volts = motor.getBusVoltage() * motor.getAppliedOutput();
         inputs.amps = motor.getOutputCurrent();
-        inputs.ballAtSwitch = isSwitchPressed();
     }
 
     @Override
-    public void setPercent(double percent) {
-        motor.set(percent);
-    }
-
-    @Override
-    public void setVoltage(double volts) {
-        motor.setVoltage(volts);
-    }
-    @Override
-    public void stop() {
-        motor.set(0);
-    }
-
-    @Override
-    public boolean isSwitchPressed() {
-        return limitSwitch.get();
+    public void applyOutputs(IndexerIOOutputs outputs){
+        switch (outputs.mode) {
+            case STOP:
+                motor.setVoltage(0.0);
+            case VOLTAGE:
+                motor.setVoltage(outputs.voltageOutput);
+        }
     }
 }
-
