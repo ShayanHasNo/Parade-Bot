@@ -1,25 +1,24 @@
 package frc.robot.subsystems.indexer;
 
 import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.subsystems.indexer.IndexerIO.IndexerIOOutputMode;
 import frc.robot.subsystems.indexer.IndexerIO.IndexerIOOutputs;
 import org.littletonrobotics.junction.Logger;
 
 /**
- * Read -> process -> write subsystem.
- *
- * <ul>
- *   <li><b>Read:</b> {@code io.updateInputs()} fills the logged inputs.
- *   <li><b>Process:</b> commands only change {@link #outputs}; nothing touches hardware directly.
- *   <li><b>Write:</b> {@code io.applyOutputs()} sends the outputs to the motor once per loop.
- * </ul>
+ * Read -> Process -> Execute. Actions only {@link #write} a {@link StateRequest}; {@link #periodic()}
+ * turns the latest request into outputs and sends them. Commands live in the Orchestrator.
  */
 public class Indexer extends SubsystemBase {
+    private record StateRequest(IndexerIOOutputMode mode, double volts) {}
+
+    private static final StateRequest STOP = new StateRequest(IndexerIOOutputMode.STOP, 0.0);
+
     private final IndexerIO io;
     private final IndexerIOInputsAutoLogged inputs = new IndexerIOInputsAutoLogged();
     private final IndexerIOOutputs outputs = new IndexerIOOutputs();
+    private StateRequest requestedState = STOP;
 
     public Indexer(IndexerIO io) {
         this.io = io;
@@ -32,37 +31,31 @@ public class Indexer extends SubsystemBase {
         Logger.processInputs("Indexer", inputs);
 
         // Process
-        if (DriverStation.isDisabled()) {
-            stopOutputs();
-        }
+        StateRequest request = DriverStation.isDisabled() ? STOP : requestedState;
+        Logger.recordOutput("Indexer/Requested Mode", requestedState.mode());
+        Logger.recordOutput("Indexer/Requested Volts", requestedState.volts());
+        outputs.mode = request.mode();
+        outputs.voltageOutput = request.volts();
 
-        // Write
+        // Execute
         io.applyOutputs(outputs);
     }
 
-    private void setVoltage(double volts) {
-        outputs.mode = IndexerIOOutputMode.VOLTAGE;
-        outputs.voltageOutput = volts;
+    private void write(StateRequest request) {
+        requestedState = request;
     }
 
-    private void stopOutputs() {
-        outputs.mode = IndexerIOOutputMode.STOP;
-        outputs.voltageOutput = 0.0;
+    // ---------------------------------------------------------------- actions
+
+    public void feed() {
+        write(new StateRequest(IndexerIOOutputMode.VOLTAGE, IndexerConstants.FEED_VOLTS));
     }
 
-    /** Runs the indexer forward while scheduled, stops when it ends. */
-    public Command feed() {
-        return startEnd(() -> setVoltage(IndexerConstants.FEED_VOLTS), this::stopOutputs)
-                .withName("Indexer Feed");
+    public void reverse() {
+        write(new StateRequest(IndexerIOOutputMode.VOLTAGE, IndexerConstants.REVERSE_VOLTS));
     }
 
-    /** Runs the indexer backward while scheduled, stops when it ends. */
-    public Command reverse() {
-        return startEnd(() -> setVoltage(IndexerConstants.REVERSE_VOLTS), this::stopOutputs)
-                .withName("Indexer Reverse");
-    }
-
-    public Command stop() {
-        return runOnce(this::stopOutputs).withName("Indexer Stop");
+    public void stop() {
+        write(STOP);
     }
 }

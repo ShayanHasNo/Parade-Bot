@@ -77,8 +77,10 @@ public class RobotContainer {
         configureBindings();
     }
 
+    /** Bindings and default commands only use orchestrator commands, never subsystem actions. */
     private void configureBindings() {
-        drive.setDefaultCommand(drive.arcadeDrive(driverController::getLeftY, driverController::getRightY));
+        drive.setDefaultCommand(
+                orchestrator.arcadeDrive(driverController::getLeftY, driverController::getRightY));
 
         // Turret always tracks the target when nothing else is using it
         turret.setDefaultCommand(orchestrator.aim());

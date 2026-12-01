@@ -4,36 +4,31 @@ import static frc.robot.subsystems.turret.TurretConstants.*;
 
 import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.subsystems.turret.TurretIO.TurretIOOutputMode;
 import frc.robot.subsystems.turret.TurretIO.TurretIOOutputs;
-import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 /**
  * 360 degree turret.
  *
- * <p>Commands set a <b>goal</b> as a robot-relative angle (any value, it doesn't need to be wrapped).
- * The process step in {@link #periodic()} turns that goal into a mechanism setpoint that stays inside
- * the travel limits, picking whichever equivalent angle is closest to where the turret is now. With
- * exactly 360 degrees of travel, a target that crosses directly behind the robot makes the turret
+ * <p>Unlike the simple mechanisms, the request and the outputs differ: a request says "point at this
+ * robot-relative angle" (any value, not wrapped), and Process turns that into a mechanism setpoint
+ * inside the travel limits, picking whichever equivalent angle is closest to where the turret is now.
+ * With exactly 360 degrees of travel, a target that crosses directly behind the robot makes the turret
  * swing the long way around; {@link #isAimed()} stays false until it gets there.
  */
 public class Turret extends SubsystemBase {
-    private enum GoalType {
-        STOP,
-        ANGLE
-    }
+    private record StateRequest(
+            TurretIOOutputMode mode, double angleRad, double velocityRadPerSec, double volts) {}
+
+    private static final StateRequest STOP = new StateRequest(TurretIOOutputMode.STOP, 0.0, 0.0, 0.0);
 
     private final TurretIO io;
     private final TurretIOInputsAutoLogged inputs = new TurretIOInputsAutoLogged();
     private final TurretIOOutputs outputs = new TurretIOOutputs();
-
-    private GoalType goalType = GoalType.STOP;
-    private double goalAngleRad = 0.0;
-    private double goalVelocityRadPerSec = 0.0;
+    private StateRequest requestedState = STOP;
 
     public Turret(TurretIO io) {
         this.io = io;
@@ -46,30 +41,38 @@ public class Turret extends SubsystemBase {
         Logger.processInputs("Turret", inputs);
 
         // Process
-        if (DriverStation.isDisabled()) {
-            goalType = GoalType.STOP;
-        }
-        switch (goalType) {
+        StateRequest request = DriverStation.isDisabled() ? STOP : requestedState;
+        Logger.recordOutput("Turret/Requested Mode", requestedState.mode());
+        Logger.recordOutput("Turret/Requested Angle Rad", requestedState.angleRad());
+        Logger.recordOutput("Turret/Requested Velocity", requestedState.velocityRadPerSec());
+        outputs.mode = request.mode();
+        switch (request.mode()) {
             case STOP -> {
-                outputs.mode = TurretIOOutputMode.STOP;
                 outputs.feedforwardVolts = 0.0;
                 outputs.voltageOutput = 0.0;
             }
-            case ANGLE -> {
-                outputs.mode = TurretIOOutputMode.POSITION;
+            case VOLTAGE -> {
+                outputs.feedforwardVolts = 0.0;
+                outputs.voltageOutput = request.volts();
+            }
+            case POSITION -> {
                 outputs.positionRad =
-                        wrapToTravel(goalAngleRad, inputs.positionRad, MIN_ANGLE_RAD, MAX_ANGLE_RAD);
-                // Only feed forward once we're close; during a wrap the turret is far off anyway
+                        wrapToTravel(request.angleRad(), inputs.positionRad, MIN_ANGLE_RAD, MAX_ANGLE_RAD);
+                // Only feed forward once close; during a wrap the turret is far off anyway
                 outputs.feedforwardVolts =
                         Math.abs(outputs.positionRad - inputs.positionRad) < Math.toRadians(20.0)
-                                ? KV * goalVelocityRadPerSec
+                                ? KV * request.velocityRadPerSec()
                                 : 0.0;
+                outputs.voltageOutput = 0.0;
             }
         }
-        Logger.recordOutput("Turret/Goal Rad", goalAngleRad);
 
-        // Write
+        // Execute
         io.applyOutputs(outputs);
+    }
+
+    private void write(StateRequest request) {
+        requestedState = request;
     }
 
     /**
@@ -106,34 +109,24 @@ public class Turret extends SubsystemBase {
                 && Math.abs(outputs.positionRad - inputs.positionRad) < AIM_TOLERANCE_RAD;
     }
 
-    private void setGoal(double robotRelativeAngleRad, double velocityRadPerSec) {
-        goalType = GoalType.ANGLE;
-        goalAngleRad = robotRelativeAngleRad;
-        goalVelocityRadPerSec = velocityRadPerSec;
-    }
-
-    private void holdCurrentAngle() {
-        setGoal(inputs.positionRad, 0.0);
-    }
+    // ---------------------------------------------------------------- actions
 
     /**
-     * Continuously aims at a robot-relative angle.
+     * Points at a robot-relative angle.
      *
-     * @param angleRad robot-relative angle to point at (0 = forward, CCW positive)
+     * @param angleRad robot-relative angle (0 = forward, CCW positive), doesn't need wrapping
      * @param velocityRadPerSec how fast that angle is moving, for feedforward (e.g. -robot omega)
      */
-    public Command track(DoubleSupplier angleRad, DoubleSupplier velocityRadPerSec) {
-        return run(() -> setGoal(angleRad.getAsDouble(), velocityRadPerSec.getAsDouble()))
-                .finallyDo(this::holdCurrentAngle)
-                .withName("Turret Track");
+    public void aimAt(double angleRad, double velocityRadPerSec) {
+        write(new StateRequest(TurretIOOutputMode.POSITION, angleRad, velocityRadPerSec, 0.0));
     }
 
-    /** Goes to a fixed robot-relative angle and holds it. */
-    public Command goToAngle(double angleRad) {
-        return run(() -> setGoal(angleRad, 0.0)).withName("Turret Go To Angle");
+    /** Holds wherever the turret is right now. */
+    public void hold() {
+        aimAt(inputs.positionRad, 0.0);
     }
 
-    public Command stop() {
-        return runOnce(() -> goalType = GoalType.STOP).withName("Turret Stop");
+    public void stop() {
+        write(STOP);
     }
 }

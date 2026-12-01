@@ -3,27 +3,53 @@ package frc.robot.subsystems.drive;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.math.kinematics.DifferentialDriveKinematics;
 import edu.wpi.first.math.kinematics.DifferentialDriveWheelSpeeds;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.drive.DifferentialDrive;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
-import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
-import java.util.function.DoubleSupplier;
+import frc.robot.subsystems.drive.DriveIO.DriveIOOutputMode;
+import frc.robot.subsystems.drive.DriveIO.DriveIOOutputs;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 public class Drive extends SubsystemBase {
+    private record StateRequest(DriveIOOutputMode mode, double leftVolts, double rightVolts) {}
+
+    private static final StateRequest STOP = new StateRequest(DriveIOOutputMode.STOP, 0.0, 0.0);
+
     private final DifferentialDriveKinematics kinematics =
             new DifferentialDriveKinematics(DriveConstants.TRACK_WIDTH_METERS);
     private final DriveIO io;
     private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
-    public Drive(DriveIO io){
+    private final DriveIOOutputs outputs = new DriveIOOutputs();
+    private StateRequest requestedState = STOP;
+
+    public Drive(DriveIO io) {
         this.io = io;
     }
+
     @Override
     public void periodic() {
+        // Read
         io.updateInputs(inputs);
         Logger.processInputs("Drive", inputs);
+
+        // Process
+        StateRequest request = DriverStation.isDisabled() ? STOP : requestedState;
+        Logger.recordOutput("Drive/Requested Mode", requestedState.mode());
+        Logger.recordOutput("Drive/Requested Left Volts", requestedState.leftVolts());
+        Logger.recordOutput("Drive/Requested Right Volts", requestedState.rightVolts());
+        outputs.mode = request.mode();
+        outputs.leftVolts = request.leftVolts();
+        outputs.rightVolts = request.rightVolts();
+
+        // Execute
+        io.applyOutputs(outputs);
     }
+
+    private void write(StateRequest request) {
+        requestedState = request;
+    }
+
     /** Robot-relative velocity from the wheel encoders (vy is always 0 for a tank drive). */
     @AutoLogOutput(key = "Drive/Chassis Speeds")
     public ChassisSpeeds getChassisSpeeds() {
@@ -32,14 +58,18 @@ public class Drive extends SubsystemBase {
                 inputs.rightVelocityRadPerSec * DriveConstants.WHEEL_RADIUS_METERS));
     }
 
-    public Command arcadeDrive(DoubleSupplier speedX, DoubleSupplier rotation) {
-        return Commands.run(
-            () -> {
-                var speeds = DifferentialDrive.arcadeDriveIK(speedX.getAsDouble(), rotation.getAsDouble(), true);
-                Logger.recordOutput("Drive/LeftSpeeds", speeds.left);
-                Logger.recordOutput("Drive/RightSpeeds", speeds.right);
-                io.setVoltageLeft(speeds.left * 7);
-                io.setVoltageRight(speeds.right * 7);
-            }, this);
+    // ---------------------------------------------------------------- actions
+
+    /** Arcade drive from joystick values in [-1, 1]. Inputs are squared for finer control. */
+    public void arcadeDrive(double speed, double rotation) {
+        var speeds = DifferentialDrive.arcadeDriveIK(speed, rotation, true);
+        write(new StateRequest(
+                DriveIOOutputMode.VOLTAGE,
+                speeds.left * DriveConstants.MAX_DRIVE_VOLTS,
+                speeds.right * DriveConstants.MAX_DRIVE_VOLTS));
+    }
+
+    public void stop() {
+        write(STOP);
     }
 }

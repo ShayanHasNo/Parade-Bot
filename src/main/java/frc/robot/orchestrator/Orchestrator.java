@@ -15,16 +15,26 @@ import frc.robot.subsystems.turret.TurretConstants;
 import frc.robot.subsystems.turretfeeder.TurretFeeder;
 import frc.robot.subsystems.vision.Vision;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
 
 /**
- * Coordinates the ball path: indexer -> conveyor -> turret feeder -> flywheel, with the turret aiming.
+ * The only place commands are made. Subsystems expose void actions; this class turns them into
+ * commands, either simple (one action) or complex (several subsystems together).
  *
- * <p>This is the "process" layer above the mechanisms. It has no hardware of its own; its
- * {@link #periodic()} reads the latest vision and drive data (those subsystems are constructed first,
- * so their periodics have already run this loop) and computes one {@link ShotSolution} per loop. The
- * commands below just hand that solution to the mechanisms. No command requires the orchestrator.
+ * <p>Rules for every command here:
+ *
+ * <ul>
+ *   <li>It requires every subsystem it calls actions on.
+ *   <li>It leaves those subsystems safe (stop or hold) when it ends or is cancelled, because a
+ *       request stays in effect after the command that wrote it is gone.
+ *   <li>Actions whose values change every loop are re-called every loop ({@code runEnd}).
+ * </ul>
+ *
+ * <p>This class also has a periodic step: it reads vision and drive (constructed first, so their
+ * periodics already ran this loop) and computes one {@link ShotSolution} per loop. No command
+ * requires the orchestrator itself.
  */
 public class Orchestrator extends SubsystemBase {
     /** How long everything must stay ready before we start feeding, to ignore one-loop blips. */
@@ -82,21 +92,70 @@ public class Orchestrator extends SubsystemBase {
         return shot.valid() && turret.isAimed() && shooter.atSpeed();
     }
 
-    // ---------------------------------------------------------------- building blocks
+    // ================================================================ simple commands (one action)
+
+    public Command arcadeDrive(DoubleSupplier speed, DoubleSupplier rotation) {
+        return Commands.runEnd(
+                        () -> drive.arcadeDrive(speed.getAsDouble(), rotation.getAsDouble()), drive::stop, drive)
+                .withName("Arcade Drive");
+    }
+
+    public Command indexerFeed() {
+        return Commands.startEnd(indexer::feed, indexer::stop, indexer).withName("Indexer Feed");
+    }
+
+    public Command indexerReverse() {
+        return Commands.startEnd(indexer::reverse, indexer::stop, indexer).withName("Indexer Reverse");
+    }
+
+    public Command conveyorFeed() {
+        return Commands.startEnd(conveyor::feed, conveyor::stop, conveyor).withName("Conveyor Feed");
+    }
+
+    public Command conveyorReverse() {
+        return Commands.startEnd(conveyor::reverse, conveyor::stop, conveyor).withName("Conveyor Reverse");
+    }
+
+    public Command turretFeederFeed() {
+        return Commands.startEnd(turretFeeder::feed, turretFeeder::stop, turretFeeder)
+                .withName("TurretFeeder Feed");
+    }
+
+    public Command turretFeederReverse() {
+        return Commands.startEnd(turretFeeder::reverse, turretFeeder::stop, turretFeeder)
+                .withName("TurretFeeder Reverse");
+    }
+
+    public Command shooterReverse() {
+        return Commands.startEnd(shooter::reverse, shooter::stop, shooter).withName("Shooter Reverse");
+    }
 
     /** Keeps the turret pointed at the (motion-compensated) target, holding its last aim if lost. */
     public Command aim() {
-        return turret.track(() -> shot.turretAngleRad(), () -> shot.turretVelocityRadPerSec()).withName("Aim");
+        return Commands.runEnd(
+                        () -> turret.aimAt(shot.turretAngleRad(), shot.turretVelocityRadPerSec()),
+                        turret::hold,
+                        turret)
+                .withName("Aim");
+    }
+
+    /** Points the turret at a fixed robot-relative angle. */
+    public Command turretToAngle(double angleRad) {
+        return Commands.startEnd(() -> turret.aimAt(angleRad, 0.0), turret::hold, turret)
+                .withName("Turret To Angle");
     }
 
     /** Spins the flywheel for the current shot, keeping the last good speed if the target drops out. */
     public Command spinUp() {
-        return shooter.runVelocity(() -> lastValidShot.flywheelRadPerSec()).withName("Spin Up");
+        return Commands.runEnd(() -> shooter.runVelocity(lastValidShot.flywheelRadPerSec()), shooter::stop, shooter)
+                .withName("Spin Up");
     }
 
-    /** Runs the whole ball path toward the flywheel. */
+    // ================================================================ complex commands
+
+    /** Runs the whole ball path toward the flywheel: indexer -> conveyor -> turret feeder. */
     public Command feed() {
-        return Commands.parallel(indexer.feed(), conveyor.feed(), turretFeeder.feed()).withName("Feed");
+        return Commands.parallel(indexerFeed(), conveyorFeed(), turretFeederFeed()).withName("Feed");
     }
 
     /** Feeds only while {@code ready} is true (debounced), pausing whenever it drops. */
@@ -106,8 +165,6 @@ public class Orchestrator extends SubsystemBase {
                 Commands.waitUntil(readyTrigger), feed().until(readyTrigger.negate()));
     }
 
-    // ---------------------------------------------------------------- driver-facing actions
-
     /** Shoot on the move: aim, spin up, and feed every time the shot lines up. Hold to keep shooting. */
     public Command shoot() {
         return Commands.parallel(aim(), spinUp(), feedWhenReady(this::readyToShoot)).withName("Shoot");
@@ -116,21 +173,36 @@ public class Orchestrator extends SubsystemBase {
     /** No-vision backup: turret forward, fixed flywheel speed, feed when both are there. */
     public Command fallbackShot() {
         return Commands.parallel(
-                        turret.goToAngle(0.0),
-                        shooter.runVelocity(() -> ShooterConstants.FALLBACK_SHOT_RAD_PER_SEC),
+                        turretToAngle(0.0),
+                        Commands.runEnd(
+                                () -> shooter.runVelocity(ShooterConstants.FALLBACK_SHOT_RAD_PER_SEC),
+                                shooter::stop,
+                                shooter),
                         feedWhenReady(() -> turret.isAimed() && shooter.atSpeed()))
                 .withName("Fallback Shot");
     }
 
     /** Runs everything backwards to clear a jam. */
     public Command eject() {
-        return Commands.parallel(indexer.reverse(), conveyor.reverse(), turretFeeder.reverse(), shooter.reverse())
+        return Commands.parallel(indexerReverse(), conveyorReverse(), turretFeederReverse(), shooterReverse())
                 .withName("Eject");
     }
 
+    /** Stops every mechanism (the turret holds where it is). */
     public Command stopAll() {
-        return Commands.parallel(
-                        indexer.stop(), conveyor.stop(), turretFeeder.stop(), shooter.stop(), turret.stop())
+        return Commands.runOnce(
+                        () -> {
+                            indexer.stop();
+                            conveyor.stop();
+                            turretFeeder.stop();
+                            shooter.stop();
+                            turret.hold();
+                        },
+                        indexer,
+                        conveyor,
+                        turretFeeder,
+                        shooter,
+                        turret)
                 .withName("Stop All");
     }
 }

@@ -1,11 +1,11 @@
 package frc.robot.subsystems.drive;
 
 import org.littletonrobotics.junction.AutoLog;
+import org.littletonrobotics.junction.AutoLogOutput;
 
 public interface DriveIO {
-
     @AutoLog
-    class DriveIOInputs{
+    class DriveIOInputs {
         public double leftAppliedVolts = 0.0;
         public double leftCurrentAmps = 0.0;
         public double leftVelocityRadPerSec = 0.0;
@@ -13,19 +13,25 @@ public interface DriveIO {
         public double rightAppliedVolts = 0.0;
         public double rightCurrentAmps = 0.0;
         public double rightVelocityRadPerSec = 0.0;
-
-
     }
-    default void updateInputs(DriveIOInputs inputs){}
 
-    default void setVoltageLeft(double leftAppliedVolts){}
+    enum DriveIOOutputMode {
+        VOLTAGE,
+        STOP
+    }
 
-    default void setVoltageRight(double rightAppliedVolts){}
+    class DriveIOOutputs {
+        @AutoLogOutput(key = "Drive/Output Mode")
+        public DriveIOOutputMode mode = DriveIOOutputMode.STOP;
 
-    default void setVelocityRadPerSecL(double leftVelocityRadPerSec){}
+        @AutoLogOutput(key = "Drive/Left Volts")
+        public double leftVolts = 0.0;
 
-    default void setVelocityRadPerSecR(double rightVelocityRadPerSec){}
+        @AutoLogOutput(key = "Drive/Right Volts")
+        public double rightVolts = 0.0;
+    }
 
+    default void updateInputs(DriveIOInputs inputs) {}
 
-
+    default void applyOutputs(DriveIOOutputs outputs) {}
 }

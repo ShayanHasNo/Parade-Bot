@@ -1,7 +1,6 @@
 package frc.robot.subsystems.turretfeeder;
 
 import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.subsystems.turretfeeder.TurretFeederIO.TurretFeederIOOutputMode;
 import frc.robot.subsystems.turretfeeder.TurretFeederIO.TurretFeederIOOutputs;
@@ -9,9 +8,14 @@ import org.littletonrobotics.junction.Logger;
 
 /** Two-motor feeder that pushes balls from the conveyor into the turret's flywheel. */
 public class TurretFeeder extends SubsystemBase {
+    private record StateRequest(TurretFeederIOOutputMode mode, double topVolts, double bottomVolts) {}
+
+    private static final StateRequest STOP = new StateRequest(TurretFeederIOOutputMode.STOP, 0.0, 0.0);
+
     private final TurretFeederIO io;
     private final TurretFeederIOInputsAutoLogged inputs = new TurretFeederIOInputsAutoLogged();
     private final TurretFeederIOOutputs outputs = new TurretFeederIOOutputs();
+    private StateRequest requestedState = STOP;
 
     public TurretFeeder(TurretFeederIO io) {
         this.io = io;
@@ -24,42 +28,39 @@ public class TurretFeeder extends SubsystemBase {
         Logger.processInputs("TurretFeeder", inputs);
 
         // Process
-        if (DriverStation.isDisabled()) {
-            stopOutputs();
-        }
+        StateRequest request = DriverStation.isDisabled() ? STOP : requestedState;
+        Logger.recordOutput("TurretFeeder/Requested Mode", requestedState.mode());
+        Logger.recordOutput("TurretFeeder/Requested Top Volts", requestedState.topVolts());
+        Logger.recordOutput("TurretFeeder/Requested Bottom Volts", requestedState.bottomVolts());
+        outputs.mode = request.mode();
+        outputs.topVolts = request.topVolts();
+        outputs.bottomVolts = request.bottomVolts();
 
-        // Write
+        // Execute
         io.applyOutputs(outputs);
     }
 
-    private void setVoltage(double topVolts, double bottomVolts) {
-        outputs.mode = TurretFeederIOOutputMode.VOLTAGE;
-        outputs.topVolts = topVolts;
-        outputs.bottomVolts = bottomVolts;
+    private void write(StateRequest request) {
+        requestedState = request;
     }
 
-    private void stopOutputs() {
-        outputs.mode = TurretFeederIOOutputMode.STOP;
-        outputs.topVolts = 0.0;
-        outputs.bottomVolts = 0.0;
+    // ---------------------------------------------------------------- actions
+
+    public void feed() {
+        write(new StateRequest(
+                TurretFeederIOOutputMode.VOLTAGE,
+                TurretFeederConstants.FEED_VOLTS,
+                TurretFeederConstants.FEED_VOLTS));
     }
 
-    public Command feed() {
-        return startEnd(
-                        () -> setVoltage(TurretFeederConstants.FEED_VOLTS, TurretFeederConstants.FEED_VOLTS),
-                        this::stopOutputs)
-                .withName("TurretFeeder Feed");
+    public void reverse() {
+        write(new StateRequest(
+                TurretFeederIOOutputMode.VOLTAGE,
+                TurretFeederConstants.REVERSE_VOLTS,
+                TurretFeederConstants.REVERSE_VOLTS));
     }
 
-    public Command reverse() {
-        return startEnd(
-                        () -> setVoltage(
-                                TurretFeederConstants.REVERSE_VOLTS, TurretFeederConstants.REVERSE_VOLTS),
-                        this::stopOutputs)
-                .withName("TurretFeeder Reverse");
-    }
-
-    public Command stop() {
-        return runOnce(this::stopOutputs).withName("TurretFeeder Stop");
+    public void stop() {
+        write(STOP);
     }
 }

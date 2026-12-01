@@ -10,4 +10,7 @@ public class DriveConstants {
 
     /** Flip if forward driving shows a negative right-side velocity in the logs. */
     public static final double RIGHT_VELOCITY_SIGN = 1.0;
+
+    /** Volts at full stick, as before. */
+    public static final double MAX_DRIVE_VOLTS = 7.0;
 }

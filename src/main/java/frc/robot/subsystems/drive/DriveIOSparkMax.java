@@ -76,23 +76,16 @@ public class DriveIOSparkMax implements DriveIO{
     }
 
     @Override
-    public void setVoltageLeft(double leftAppliedVolts){
-        leftLeader.setVoltage(leftAppliedVolts);
+    public void applyOutputs(DriveIOOutputs outputs) {
+        switch (outputs.mode) {
+            case STOP -> {
+                leftLeader.stopMotor();
+                rightLeader.stopMotor();
+            }
+            case VOLTAGE -> {
+                leftLeader.setVoltage(outputs.leftVolts);
+                rightLeader.setVoltage(outputs.rightVolts);
+            }
+        }
     }
-
-    @Override
-    public void setVoltageRight(double rightAppliedVolts){
-        rightLeader.setVoltage(rightAppliedVolts);
-    }
-
-    @Override
-    public void setVelocityRadPerSecL(double leftVelocityRadPerSec){
-        leftLeader.set(leftVelocityRadPerSec);
-    }
-
-    @Override
-    public void setVelocityRadPerSecR(double rightVelocityRadPerSec){
-        rightLeader.set(rightVelocityRadPerSec);
-    }
-
 }

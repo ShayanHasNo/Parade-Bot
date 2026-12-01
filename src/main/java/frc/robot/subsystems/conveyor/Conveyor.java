@@ -1,7 +1,6 @@
 package frc.robot.subsystems.conveyor;
 
 import edu.wpi.first.wpilibj.DriverStation;
-import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.subsystems.conveyor.ConveyorIO.ConveyorIOOutputMode;
 import frc.robot.subsystems.conveyor.ConveyorIO.ConveyorIOOutputs;
@@ -9,9 +8,14 @@ import org.littletonrobotics.junction.Logger;
 
 /** Single-motor conveyor belt that carries balls up to the turret feeder. */
 public class Conveyor extends SubsystemBase {
+    private record StateRequest(ConveyorIOOutputMode mode, double volts) {}
+
+    private static final StateRequest STOP = new StateRequest(ConveyorIOOutputMode.STOP, 0.0);
+
     private final ConveyorIO io;
     private final ConveyorIOInputsAutoLogged inputs = new ConveyorIOInputsAutoLogged();
     private final ConveyorIOOutputs outputs = new ConveyorIOOutputs();
+    private StateRequest requestedState = STOP;
 
     public Conveyor(ConveyorIO io) {
         this.io = io;
@@ -24,35 +28,31 @@ public class Conveyor extends SubsystemBase {
         Logger.processInputs("Conveyor", inputs);
 
         // Process
-        if (DriverStation.isDisabled()) {
-            stopOutputs();
-        }
+        StateRequest request = DriverStation.isDisabled() ? STOP : requestedState;
+        Logger.recordOutput("Conveyor/Requested Mode", requestedState.mode());
+        Logger.recordOutput("Conveyor/Requested Volts", requestedState.volts());
+        outputs.mode = request.mode();
+        outputs.voltageOutput = request.volts();
 
-        // Write
+        // Execute
         io.applyOutputs(outputs);
     }
 
-    private void setVoltage(double volts) {
-        outputs.mode = ConveyorIOOutputMode.VOLTAGE;
-        outputs.voltageOutput = volts;
+    private void write(StateRequest request) {
+        requestedState = request;
     }
 
-    private void stopOutputs() {
-        outputs.mode = ConveyorIOOutputMode.STOP;
-        outputs.voltageOutput = 0.0;
+    // ---------------------------------------------------------------- actions
+
+    public void feed() {
+        write(new StateRequest(ConveyorIOOutputMode.VOLTAGE, ConveyorConstants.FEED_VOLTS));
     }
 
-    public Command feed() {
-        return startEnd(() -> setVoltage(ConveyorConstants.FEED_VOLTS), this::stopOutputs)
-                .withName("Conveyor Feed");
+    public void reverse() {
+        write(new StateRequest(ConveyorIOOutputMode.VOLTAGE, ConveyorConstants.REVERSE_VOLTS));
     }
 
-    public Command reverse() {
-        return startEnd(() -> setVoltage(ConveyorConstants.REVERSE_VOLTS), this::stopOutputs)
-                .withName("Conveyor Reverse");
-    }
-
-    public Command stop() {
-        return runOnce(this::stopOutputs).withName("Conveyor Stop");
+    public void stop() {
+        write(STOP);
     }
 }
