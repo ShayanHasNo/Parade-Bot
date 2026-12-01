@@ -8,7 +8,6 @@ import com.revrobotics.spark.SparkLowLevel.MotorType;
 import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
-import edu.wpi.first.wpilibj.DigitalInput;
 
 public class IndexerIOSparkMax implements IndexerIO {
 
@@ -24,7 +23,6 @@ public class IndexerIOSparkMax implements IndexerIO {
                 .smartCurrentLimit(30);
 
         motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
-
     }
 
     @Override
@@ -37,10 +35,8 @@ public class IndexerIOSparkMax implements IndexerIO {
     @Override
     public void applyOutputs(IndexerIOOutputs outputs){
         switch (outputs.mode) {
-            case STOP:
-                motor.setVoltage(0.0);
-            case VOLTAGE:
-                motor.setVoltage(outputs.voltageOutput);
+            case STOP -> motor.stopMotor();
+            case VOLTAGE -> motor.setVoltage(outputs.voltageOutput);
         }
     }
 }

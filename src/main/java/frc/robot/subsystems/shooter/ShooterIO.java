@@ -1,28 +1,38 @@
 package frc.robot.subsystems.shooter;
 
 import org.littletonrobotics.junction.AutoLog;
+import org.littletonrobotics.junction.AutoLogOutput;
 
 public interface ShooterIO {
-
     @AutoLog
     class ShooterIOInputs {
+        public double velocityRadPerSec = 0.0;
+        public double appliedVolts = 0.0;
+        public double currentAmps = 0.0;
+        public double temperatureCelsius = 0.0;
+    }
 
-        public double velocity;
+    enum ShooterIOOutputMode {
+        VELOCITY,
+        VOLTAGE,
+        STOP
+    }
 
-        public double appliedVolts;
+    class ShooterIOOutputs {
+        @AutoLogOutput(key = "Shooter/Output Mode")
+        public ShooterIOOutputMode mode = ShooterIOOutputMode.STOP;
 
-        public double currentAmps;
+        @AutoLogOutput(key = "Shooter/Velocity Setpoint")
+        public double velocityRadPerSec = 0.0;
 
-        public double temperature;
+        @AutoLogOutput(key = "Shooter/Feedforward Volts")
+        public double feedforwardVolts = 0.0;
 
-        public boolean readyToShoot = false;
+        @AutoLogOutput(key = "Shooter/Applied Volts")
+        public double voltageOutput = 0.0;
     }
 
     default void updateInputs(ShooterIOInputs inputs) {}
 
-    default void setPercent(double percent) {}
-
-    default void setVoltage(double voltage) {}
-
-    default void stop() {}
+    default void applyOutputs(ShooterIOOutputs outputs) {}
 }

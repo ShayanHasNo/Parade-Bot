@@ -10,11 +10,13 @@ public interface IndexerIO {
         public double volts = 0.0;
         public double amps = 0.0;
     }
-    public static enum IndexerIOOutputMode {
+
+    enum IndexerIOOutputMode {
         VOLTAGE,
         STOP
     }
-    public static class IndexerIOOutputs {
+
+    class IndexerIOOutputs {
         @AutoLogOutput(key = "Indexer/Output Mode")
         public IndexerIOOutputMode mode = IndexerIOOutputMode.STOP;
 
@@ -22,9 +24,7 @@ public interface IndexerIO {
         public double voltageOutput = 0.0;
     }
 
-
     default void updateInputs(IndexerIOInputs inputs) {}
-    default void applyOutputs(IndexerIOOutputs outputs){}
-    
 
+    default void applyOutputs(IndexerIOOutputs outputs) {}
 }

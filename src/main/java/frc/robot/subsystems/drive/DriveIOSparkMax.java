@@ -7,6 +7,7 @@ import com.revrobotics.spark.SparkLowLevel;
 import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig;
 import com.revrobotics.spark.config.SparkMaxConfig;
+import edu.wpi.first.math.util.Units;
 
 public class DriveIOSparkMax implements DriveIO{
     private final SparkMax leftLeader;
@@ -61,11 +62,17 @@ public class DriveIOSparkMax implements DriveIO{
     public void updateInputs(DriveIOInputs inputs){
         inputs.leftAppliedVolts = leftLeader.getBusVoltage() * leftLeader.getAppliedOutput();
         inputs.leftCurrentAmps = leftLeader.getOutputCurrent();
-        inputs.leftVelocityRadPerSec = leftLeader.get();
+        inputs.leftVelocityRadPerSec = wheelRadPerSec(leftLeaderEncoder.getVelocity());
 
         inputs.rightAppliedVolts = rightLeader.getBusVoltage() * rightLeader.getAppliedOutput();
         inputs.rightCurrentAmps = rightLeader.getOutputCurrent();
-        inputs.rightVelocityRadPerSec = rightLeader.get();
+        inputs.rightVelocityRadPerSec =
+                DriveConstants.RIGHT_VELOCITY_SIGN * wheelRadPerSec(rightLeaderEncoder.getVelocity());
+    }
+
+    /** Motor RPM -> wheel rad/s. */
+    private static double wheelRadPerSec(double motorRpm) {
+        return Units.rotationsPerMinuteToRadiansPerSecond(motorRpm) / DriveConstants.GEAR_RATIO;
     }
 
     @Override

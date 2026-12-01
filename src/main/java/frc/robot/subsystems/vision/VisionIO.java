@@ -1,6 +1,5 @@
 package frc.robot.subsystems.vision;
 
-import edu.wpi.first.math.geometry.Pose3d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation3d;
 import org.littletonrobotics.junction.AutoLog;
@@ -9,6 +8,7 @@ public interface VisionIO {
   @AutoLog
   public static class VisionIOInputs {
     public boolean connected = false;
+    public boolean hasTarget = false;
     public PoseObservation latestTargetObservation =
         new PoseObservation(0, new Translation3d(), 0);
     public int lastestTagID = 0 ;

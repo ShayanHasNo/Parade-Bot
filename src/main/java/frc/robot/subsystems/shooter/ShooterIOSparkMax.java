@@ -5,55 +5,55 @@ import static frc.robot.subsystems.shooter.ShooterConstants.*;
 import com.revrobotics.PersistMode;
 import com.revrobotics.RelativeEncoder;
 import com.revrobotics.ResetMode;
+import com.revrobotics.spark.ClosedLoopSlot;
+import com.revrobotics.spark.FeedbackSensor;
+import com.revrobotics.spark.SparkBase.ControlType;
+import com.revrobotics.spark.SparkClosedLoopController;
+import com.revrobotics.spark.SparkClosedLoopController.ArbFFUnits;
 import com.revrobotics.spark.SparkLowLevel.MotorType;
 import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
 public class ShooterIOSparkMax implements ShooterIO {
-
-    private final SparkMax motor;
-    private final RelativeEncoder encoder;
+    private final SparkMax motor = new SparkMax(SHOOTER_MOTOR_ID, MotorType.kBrushless);
+    private final RelativeEncoder encoder = motor.getEncoder();
+    private final SparkClosedLoopController controller = motor.getClosedLoopController();
 
     public ShooterIOSparkMax() {
-        motor = new SparkMax(SHOOTER_MOTOR_ID, MotorType.kBrushless);
-
         var config = new SparkMaxConfig();
-        config.inverted(false)
-                .idleMode(IdleMode.kBrake)
+        config.inverted(INVERTED)
+                .idleMode(IdleMode.kCoast) // let the flywheel spin down on its own
                 .voltageCompensation(12)
-                .smartCurrentLimit(30);
-
+                .smartCurrentLimit(CURRENT_LIMIT_AMPS);
         config.encoder
-                .positionConversionFactor(ENCODER_POSITION_CONVERSION)
-                .velocityConversionFactor(ENCODER_VELOCITY_CONVERSION);
-
+                .positionConversionFactor(2.0 * Math.PI / GEAR_RATIO) // motor rotations -> flywheel rad
+                .velocityConversionFactor(2.0 * Math.PI / 60.0 / GEAR_RATIO) // motor RPM -> flywheel rad/s
+                .uvwMeasurementPeriod(10)
+                .uvwAverageDepth(2);
+        config.closedLoop.feedbackSensor(FeedbackSensor.kPrimaryEncoder).pid(KP, 0.0, KD);
         motor.configure(config, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
-
-        encoder = motor.getEncoder();
-
     }
 
     @Override
     public void updateInputs(ShooterIOInputs inputs) {
-        inputs.temperature = motor.getMotorTemperature();
+        inputs.velocityRadPerSec = encoder.getVelocity();
         inputs.appliedVolts = motor.getBusVoltage() * motor.getAppliedOutput();
         inputs.currentAmps = motor.getOutputCurrent();
-        inputs.velocity = encoder.getVelocity();
+        inputs.temperatureCelsius = motor.getMotorTemperature();
     }
 
     @Override
-    public void setPercent(double percent) {
-        motor.set(percent);
-    }
-
-    @Override
-    public void setVoltage(double volts) {
-        motor.setVoltage(volts);
-    }
-
-    @Override
-    public void stop() {
-        motor.set(0);
+    public void applyOutputs(ShooterIOOutputs outputs) {
+        switch (outputs.mode) {
+            case STOP -> motor.stopMotor();
+            case VOLTAGE -> motor.setVoltage(outputs.voltageOutput);
+            case VELOCITY -> controller.setSetpoint(
+                    outputs.velocityRadPerSec,
+                    ControlType.kVelocity,
+                    ClosedLoopSlot.kSlot0,
+                    outputs.feedforwardVolts,
+                    ArbFFUnits.kVoltage);
+        }
     }
 }

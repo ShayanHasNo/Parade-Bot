@@ -4,18 +4,34 @@
 
 package frc.robot;
 
-import edu.wpi.first.wpilibj2.command.Commands;
-import frc.robot.subsystems.drive.*;
+import edu.wpi.first.wpilibj.GenericHID.RumbleType;
 import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
+import frc.robot.orchestrator.Orchestrator;
+import frc.robot.subsystems.conveyor.Conveyor;
+import frc.robot.subsystems.conveyor.ConveyorIO;
+import frc.robot.subsystems.conveyor.ConveyorIOSparkMax;
+import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveIO;
+import frc.robot.subsystems.drive.DriveIOSparkMax;
 import frc.robot.subsystems.indexer.Indexer;
+import frc.robot.subsystems.indexer.IndexerIO;
 import frc.robot.subsystems.indexer.IndexerIOSparkMax;
 import frc.robot.subsystems.shooter.Shooter;
+import frc.robot.subsystems.shooter.ShooterIO;
 import frc.robot.subsystems.shooter.ShooterIOSparkMax;
+import frc.robot.subsystems.turret.Turret;
+import frc.robot.subsystems.turret.TurretIO;
+import frc.robot.subsystems.turret.TurretIOSparkMax;
+import frc.robot.subsystems.turretfeeder.TurretFeeder;
+import frc.robot.subsystems.turretfeeder.TurretFeederIO;
+import frc.robot.subsystems.turretfeeder.TurretFeederIOSparkMax;
 import frc.robot.subsystems.vision.Vision;
+import frc.robot.subsystems.vision.VisionConstants;
+import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.VisionIOPhotonVision;
-
 
 /**
  * This class is where the bulk of the robot should be declared. Since Command-based is a
@@ -24,73 +40,67 @@ import frc.robot.subsystems.vision.VisionIOPhotonVision;
  * subsystems, commands, and trigger mappings) should be declared here.
  */
 public class RobotContainer {
-  // The robot's subsystems and commands are defined here...
-  private final Drive drive;
-    // The robot's subsystems and commands are defined here...
+    private final Drive drive;
     private final Vision vision;
-   private final Indexer indexer = new Indexer(new IndexerIOSparkMax());
-    private final Shooter shooter = new Shooter(new ShooterIOSparkMax());
-    private final Orchestrator orchestrator = new Orchestrator(indexer, shooter);
+    private final Indexer indexer;
+    private final Conveyor conveyor;
+    private final TurretFeeder turretFeeder;
+    private final Turret turret;
+    private final Shooter shooter;
+    private final Orchestrator orchestrator;
+
     private final CommandXboxController driverController = new CommandXboxController(0);
-    private boolean fastMode = false;
-    private final Trigger fastModeTrigger = new Trigger(() -> fastMode);
 
+    public RobotContainer() {
+        if (Constants.currentMode == Constants.Mode.REAL) {
+            drive = new Drive(new DriveIOSparkMax());
+            vision = new Vision(new VisionIOPhotonVision(VisionConstants.CAMERA_NAME));
+            indexer = new Indexer(new IndexerIOSparkMax());
+            conveyor = new Conveyor(new ConveyorIOSparkMax());
+            turretFeeder = new TurretFeeder(new TurretFeederIOSparkMax());
+            turret = new Turret(new TurretIOSparkMax());
+            shooter = new Shooter(new ShooterIOSparkMax());
+        } else {
+            // Sim and log replay: no hardware. Replay fills inputs from the log.
+            drive = new Drive(new DriveIO() {});
+            vision = new Vision(new VisionIO() {});
+            indexer = new Indexer(new IndexerIO() {});
+            conveyor = new Conveyor(new ConveyorIO() {});
+            turretFeeder = new TurretFeeder(new TurretFeederIO() {});
+            turret = new Turret(new TurretIO() {});
+            shooter = new Shooter(new ShooterIO() {});
+        }
 
-  /** The container for the robot. Contains subsystems, OI devices, and commands. */
-  public RobotContainer() {
-    // Configure the trigger bindings
-    drive = new Drive(new DriveIOSparkMax());
-    vision =  new Vision(new VisionIOPhotonVision("VGA_USB_Camera"));
-    configureBindings();
-  }
+        // Must be created after drive and vision so its periodic sees this loop's data
+        orchestrator = new Orchestrator(drive, vision, indexer, conveyor, turretFeeder, turret, shooter);
 
-  /**
-   * Use this method to define your trigger->command mappings. Triggers can be created via the
-   * {@link Trigger#Trigger(java.util.function.BooleanSupplier)} constructor with an arbitrary
-   * predicate, or via the named factories in {@link
-   * edu.wpi.first.wpilibj2.command.button.CommandGenericHID}'s subclasses for {@link
-   * CommandXboxController Xbox}/{@link edu.wpi.first.wpilibj2.command.button.CommandPS4Controller
-   * PS4} controllers or {@link edu.wpi.first.wpilibj2.command.button.CommandJoystick Flight
-   * joysticks}.
-   */
-    private void configureBindings() {
-       driverController.a().onTrue(Commands.runOnce(() -> fastMode = !fastMode));
-      
-              fastModeTrigger.whileTrue(
-                      edu.wpi.first.wpilibj2.command.Commands.startEnd(
-                              () -> driverController.getHID()
-                                      .setRumble(edu.wpi.first.wpilibj.GenericHID.RumbleType.kBothRumble, 1.0),
-                              () -> driverController.getHID()
-                                      .setRumble(edu.wpi.first.wpilibj.GenericHID.RumbleType.kBothRumble, 0.0)
-                      ));
-                      drive.setDefaultCommand(drive.arcadeDrive(
-                              driverController::getLeftY,
-                              driverController::getRightY));
-      
-              driverController
-                      .rightTrigger()
-                      .whileTrue(orchestrator.shootCycle(() -> fastMode))
-                      .onFalse(orchestrator.stopAll());
-              driverController.y().whileTrue(shooter.speedUp()).onFalse(shooter.stop());
-              driverController
-                      .leftTrigger()
-                      .whileTrue(orchestrator.reverseAll())
-                      .onFalse(orchestrator.stopAll());
-      
-              driverController
-                      .rightBumper()
-                      .onTrue(orchestrator.shootOnce(() -> fastMode))
-                      .onFalse(orchestrator.stopAll());
+        configureBindings();
     }
 
-    /**
-     * Use this to pass the autonomous command to the main {@link Robot} class.
-     *
-     * @return the command to run in autonomous
-     */
+    private void configureBindings() {
+        drive.setDefaultCommand(drive.arcadeDrive(driverController::getLeftY, driverController::getRightY));
+
+        // Turret always tracks the target when nothing else is using it
+        turret.setDefaultCommand(orchestrator.aim());
+
+        // Hold to shoot on the move; balls feed automatically each time the shot lines up
+        driverController.rightTrigger().whileTrue(orchestrator.shoot());
+        // Pre-spin the flywheel while driving into range
+        driverController.rightBumper().whileTrue(orchestrator.spinUp());
+        // Backup shot with the turret facing forward, for when vision is down
+        driverController.y().whileTrue(orchestrator.fallbackShot());
+        // Clear a jam
+        driverController.leftTrigger().whileTrue(orchestrator.eject());
+        driverController.b().onTrue(orchestrator.stopAll());
+
+        // Rumble while the shot is lined up
+        new Trigger(orchestrator::readyToShoot)
+                .whileTrue(Commands.startEnd(
+                        () -> driverController.getHID().setRumble(RumbleType.kBothRumble, 0.5),
+                        () -> driverController.getHID().setRumble(RumbleType.kBothRumble, 0.0)));
+    }
 
     public Command getAutonomousCommand() {
-        // An example command will be run in autonomous
         return Commands.none();
     }
 }

@@ -17,6 +17,7 @@ public class VisionIOPhotonVision implements VisionIO {
         // getLatestResult() is deprecated; drain all unread results and keep the newest one.
         // If no new frame arrived this loop, keep the previous observation.
         for (var result : camera.getAllUnreadResults()) {
+            inputs.hasTarget = result.hasTargets();
             if (result.hasTargets()) {
                 var target = result.getBestTarget();
                 inputs.latestTargetObservation =
@@ -29,6 +30,7 @@ public class VisionIOPhotonVision implements VisionIO {
             }
         }
         if (!inputs.connected) {
+            inputs.hasTarget = false;
             inputs.latestTargetObservation = new PoseObservation(0, new Translation3d(), 0);
         }
 
