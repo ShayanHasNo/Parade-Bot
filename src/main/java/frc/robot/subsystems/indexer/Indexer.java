@@ -22,6 +22,7 @@ public class Indexer extends SubsystemBase {
     public void periodic() {
         io.updateInputs(inputs);
         Logger.processInputs("Indexer", inputs);
+        io.applyOutputs(outputs);
     }
     public void applyOutputs(){
         io.applyOutputs(outputs);
